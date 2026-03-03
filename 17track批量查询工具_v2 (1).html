@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>17TRACK 批量查询工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2333;
+    --border: #30363d;
+    --accent: #f0a500;
+    --accent2: #ff6b35;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --green: #3fb950;
+    --red: #f85149;
+    --blue: #58a6ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+  }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo-mark {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 800; color: #000; letter-spacing: -1px;
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header .subtitle { font-size: 12px; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+  .header-stat { margin-left: auto; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); }
+  .header-stat span { color: var(--accent); font-weight: 500; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+  }
+  .card-title::before { content: ''; width: 3px; height: 12px; background: var(--accent); border-radius: 2px; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-family: 'JetBrains Mono', monospace; }
+  .field input[type=text], .field input[type=password], .field select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .token-wrap { position: relative; }
+  .token-wrap input { padding-right: 44px; }
+  .token-wrap button {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px;
+  }
+
+  /* PROXY SETUP BOX */
+  .proxy-box {
+    background: rgba(240,165,0,.06);
+    border: 1px solid rgba(240,165,0,.3);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+  }
+  .proxy-box-title { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+  .proxy-status { display: inline-flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 4px 10px; border-radius: 100px; margin-top: 8px; }
+  .proxy-status.ok { background: rgba(63,185,80,.15); color: var(--green); }
+  .proxy-status.fail { background: rgba(248,81,73,.15); color: var(--red); }
+  .proxy-status.idle { background: rgba(125,133,144,.15); color: var(--muted); }
+  .proxy-row { display: flex; gap: 8px; align-items: flex-end; }
+  .proxy-row .field { flex: 1; margin: 0; }
+
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: 10px; padding: 32px 20px;
+    text-align: center; cursor: pointer; transition: all .2s; background: var(--surface2); position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: rgba(240,165,0,.05); }
+  .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 32px; margin-bottom: 10px; }
+  .drop-text { font-size: 14px; color: var(--muted); }
+  .drop-text strong { color: var(--text); }
+  .drop-sub { font-size: 11px; color: var(--muted); margin-top: 6px; font-family: 'JetBrains Mono', monospace; }
+  .file-info {
+    margin-top: 12px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; display: none; align-items: center; gap: 10px; font-size: 13px;
+  }
+  .file-info.show { display: flex; }
+  .file-info .fname { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .file-info .fcount { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 22px; border-radius: 8px; font-size: 14px; font-weight: 600;
+    cursor: pointer; border: none; font-family: 'Syne', sans-serif; transition: all .2s;
+  }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-primary:hover { background: #f5b830; transform: translateY(-1px); }
+  .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-ghost:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-sm { padding: 8px 14px; font-size: 13px; }
+  .btn-green { background: var(--green); color: #000; }
+  .btn-green:hover { background: #52cc65; }
+  .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+
+  .progress-card { display: none; }
+  .progress-card.show { display: block; }
+  .phase-steps { display: flex; gap: 0; margin-bottom: 20px; }
+  .phase-step { flex: 1; text-align: center; padding: 10px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--border); transition: all .3s; }
+  .phase-step.active { color: var(--accent); border-color: var(--accent); }
+  .phase-step.done { color: var(--green); border-color: var(--green); }
+
+  .progress-bar-wrap { background: var(--surface2); border-radius: 100px; height: 8px; overflow: hidden; margin-bottom: 10px; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 100px; transition: width .4s ease; width: 0%; }
+  .progress-meta { display: flex; justify-content: space-between; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--muted); margin-bottom: 16px; }
+  .progress-meta span { color: var(--text); }
+
+  .log-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; max-height: 140px; overflow-y: auto;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.8;
+  }
+  .log-entry { color: var(--muted); }
+  .log-entry.ok { color: var(--green); }
+  .log-entry.err { color: var(--red); }
+  .log-entry.info { color: var(--blue); }
+
+  .stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; text-align: center; }
+  .stat-num { font-size: 22px; font-weight: 800; font-family: 'JetBrains Mono', monospace; }
+  .stat-label { font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .stat-num.delivered { color: var(--green); }
+  .stat-num.intransit { color: var(--blue); }
+  .stat-num.exception { color: var(--red); }
+  .stat-num.other { color: var(--muted); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; max-height: 480px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { position: sticky; top: 0; background: var(--surface2); z-index: 10; }
+  th { padding: 11px 14px; text-align: left; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-weight: 700; white-space: nowrap; border-bottom: 1px solid var(--border); }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(48,54,61,.5); vertical-align: top; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  tr:last-child td { border-bottom: none; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 100px; font-size: 10px; font-weight: 700; font-family: 'Syne', sans-serif; }
+  .badge-Delivered { background: rgba(63,185,80,.15); color: var(--green); }
+  .badge-InTransit { background: rgba(88,166,255,.15); color: var(--blue); }
+  .badge-Exception, .badge-DeliveryFailure { background: rgba(248,81,73,.15); color: var(--red); }
+  .badge-NotFound, .badge-unknown { background: rgba(125,133,144,.15); color: var(--muted); }
+  .badge-OutForDelivery, .badge-AvailableForPickup { background: rgba(240,165,0,.15); color: var(--accent); }
+  .badge-Expired { background: rgba(248,81,73,.15); color: var(--red); }
+  .badge-InfoReceived { background: rgba(88,166,255,.15); color: var(--blue); }
+
+  .events-toggle { cursor: pointer; color: var(--accent); text-decoration: underline; font-size: 11px; display: block; margin-top: 4px; }
+  .events-list { display: none; margin-top: 6px; }
+  .events-list.open { display: block; }
+  .event-item { color: var(--muted); font-size: 11px; padding: 3px 0; border-bottom: 1px solid rgba(48,54,61,.4); line-height: 1.4; }
+  .event-item:last-child { border-bottom: none; }
+  .event-time { color: var(--accent); font-size: 10px; display: block; }
+
+  .results-section { display: none; margin-top: 16px; }
+  .results-section.show { display: block; }
+  .results-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 768px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-mark">17</div>
+  <div>
+    <h1>批量物流查询工具</h1>
+    <div class="subtitle">17TRACK API v2.2 · 支持 2000+ 单号</div>
+  </div>
+  <div class="header-stat">
+    已处理 <span id="hdrTotal">0</span> 单 &nbsp;|&nbsp; 成功 <span id="hdrOk">0</span> &nbsp;|&nbsp; 失败 <span id="hdrErr">0</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ① 代理配置 -->
+  <div class="proxy-box">
+    <div class="proxy-box-title">⚙️ 第一步：设置代理地址（解决跨域）</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.7;">
+      将 <code style="color:var(--accent);background:rgba(240,165,0,.1);padding:1px 6px;border-radius:4px;">proxy.php</code> 上传到你的服务器，填写它的访问地址。例如：
+      <code style="color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px;">http://你的IP/proxy.php</code> 或 
+      <code style="color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px;">https://你的域名/proxy.php</code>
+    </p>
+    <div class="proxy-row">
+      <div class="field">
+        <label>代理地址</label>
+        <input type="text" id="proxyUrl" placeholder="http://your-server-ip/proxy.php" />
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="testProxy()" style="margin-bottom:0;white-space:nowrap;height:42px;">测试连接</button>
+    </div>
+    <div id="proxyStatus" class="proxy-status idle">● 未测试</div>
+  </div>
+
+  <div class="grid2">
+    <!-- API配置 -->
+    <div class="card">
+      <div class="card-title">API 配置</div>
+      <div class="field">
+        <label>17TOKEN 密钥</label>
+        <div class="token-wrap">
+          <input type="password" id="apiToken" placeholder="粘贴你的 API 密钥..." />
+          <button onclick="toggleToken()">👁</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>API 版本</label>
+        <select id="apiVersion">
+          <option value="v2.2">v2.2（推荐）</option>
+          <option value="v2.4">v2.4</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>查询语言</label>
+        <select id="apiLang">
+          <option value="zh-CN">中文</option>
+          <option value="en">英文</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 文件上传 -->
+    <div class="card">
+      <div class="card-title">上传单号文件</div>
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" onchange="handleFile(this.files[0])"/>
+        <div class="drop-icon">📂</div>
+        <div class="drop-text"><strong>点击选择</strong> 或拖拽文件到此处</div>
+        <div class="drop-sub">支持 .xlsx · .xls · .csv &nbsp;|&nbsp; 单号在 A 列，自动去重</div>
+      </div>
+      <div class="file-info" id="fileInfo">
+        <span>📄</span>
+        <span class="fname" id="fileName"></span>
+        <span class="fcount" id="fileCount"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作区 -->
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-title">执行操作</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6;">
+      <strong style="color:var(--text)">首次使用新单号：</strong>先「① 注册单号」→ 完成后「② 查询详情」。<br>
+      <strong style="color:var(--text)">已注册过的单号：</strong>直接「② 查询详情」。
+    </p>
+    <div class="actions">
+      <button class="btn btn-ghost" id="btnRegister" onclick="startRegister()" disabled>① 注册单号</button>
+      <button class="btn btn-primary" id="btnQuery" onclick="startQuery()" disabled>② 查询详情</button>
+      <button class="btn btn-ghost" id="btnStop" onclick="stopAll()" style="display:none;">⏹ 停止</button>
+      <button class="btn btn-green" id="btnExport" onclick="exportExcel()" style="margin-left:auto;display:none;">⬇ 导出 Excel</button>
+    </div>
+  </div>
+
+  <!-- 进度 -->
+  <div class="card progress-card" id="progressCard">
+    <div class="phase-steps">
+      <div class="phase-step" id="phase1">① 注册单号</div>
+      <div class="phase-step" id="phase2">② 查询详情</div>
+      <div class="phase-step" id="phase3">✔ 完成</div>
+    </div>
+    <div class="progress-bar-wrap">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-meta">
+      <div>进度 <span id="progText">0 / 0</span></div>
+      <div>批次 <span id="batchText">0 / 0</span></div>
+      <div>速率 <span id="rateText">—</span></div>
+      <div>预计剩余 <span id="etaText">—</span></div>
+    </div>
+    <div class="log-box" id="logBox"></div>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats-row" id="statsRow" style="display:none;">
+    <div class="stat-box"><div class="stat-num" id="sTotal">0</div><div class="stat-label">总计查询</div></div>
+    <div class="stat-box"><div class="stat-num delivered" id="sDelivered">0</div><div class="stat-label">已签收</div></div>
+    <div class="stat-box"><div class="stat-num intransit" id="sInTransit">0</div><div class="stat-label">运输中</div></div>
+    <div class="stat-box"><div class="stat-num exception" id="sException">0</div><div class="stat-label">异常</div></div>
+    <div class="stat-box"><div class="stat-num other" id="sOther">0</div><div class="stat-label">其他</div></div>
+  </div>
+
+  <!-- 结果表 -->
+  <div class="results-section" id="resultsSection">
+    <div class="results-header">
+      <div class="card-title" style="margin:0;">查询结果</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>单号</th>
+            <th>运输商</th>
+            <th>物流状态</th>
+            <th>最新事件时间</th>
+            <th>最新事件描述</th>
+            <th>收件人</th>
+            <th>邮编</th>
+            <th>全部轨迹</th>
+          </tr>
+        </thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<script>
+let trackingNumbers = [];
+let results = [];
+let stopped = false;
+let startTime = null;
+
+// ── 代理 ─────────────────────────────────────────────────────────────────────
+function getProxyBase() {
+  return document.getElementById('proxyUrl').value.trim().replace(/\/$/, '');
+}
+
+function proxyUrl(endpoint, version) {
+  const base = getProxyBase();
+  if (base) return `${base}?endpoint=${endpoint}&ver=${version}`;
+  return `https://api.17track.net/track/${version}/${endpoint}`;
+}
+
+async function testProxy() {
+  const base = getProxyBase();
+  if (!base) { alert('请先填写代理地址'); return; }
+  const el = document.getElementById('proxyStatus');
+  el.className = 'proxy-status idle'; el.textContent = '● 检测中...';
+  try {
+    const res = await fetch(`${base}?endpoint=test&ver=v2.2`, {
+      method: 'POST',
+      headers: { '17token': 'test', 'Content-Type': 'application/json' },
+      body: '[]'
+    });
+    // 任何 HTTP 响应（包括 API 返回的错误）都说明代理通了
+    el.className = 'proxy-status ok';
+    el.textContent = `✔ 代理连接成功（HTTP ${res.status}）`;
+    addLog('代理测试成功，可以开始查询', 'ok');
+  } catch (e) {
+    el.className = 'proxy-status fail';
+    el.textContent = `✗ 连接失败：${e.message}`;
+    addLog('代理连接失败：' + e.message, 'err');
+  }
+}
+
+// ── 文件 ─────────────────────────────────────────────────────────────────────
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if (!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+  const reader = new FileReader();
+  reader.onload = e => {
+    let numbers = [];
+    if (ext === 'csv') {
+      const text = new TextDecoder('utf-8').decode(e.target.result);
+      text.split(/\r?\n/).forEach(line => {
+        const val = line.split(/[,\t;]/)[0]?.trim().replace(/^["']|["']$/g, '');
+        if (val && val.length >= 5 && /^[a-zA-Z0-9]+$/.test(val)) numbers.push(val);
+      });
+    } else {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }).forEach(row => {
+        const val = String(row[0] || '').trim();
+        if (val && val.length >= 5 && /^[a-zA-Z0-9]+$/.test(val)) numbers.push(val);
+      });
+    }
+    trackingNumbers = [...new Set(numbers)];
+    document.getElementById('fileInfo').classList.add('show');
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileCount').textContent = `共 ${trackingNumbers.length} 个有效单号`;
+    document.getElementById('btnRegister').disabled = false;
+    document.getElementById('btnQuery').disabled = false;
+    addLog(`✔ 读取成功：${trackingNumbers.length} 个单号（已去重）`, 'ok');
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── 工具函数 ──────────────────────────────────────────────────────────────────
+function toggleToken() {
+  const el = document.getElementById('apiToken');
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+function addLog(msg, type = '') {
+  const box = document.getElementById('logBox');
+  const div = document.createElement('div');
+  div.className = 'log-entry ' + type;
+  div.textContent = `[${new Date().toLocaleTimeString('zh-CN')}] ${msg}`;
+  box.appendChild(div); box.scrollTop = box.scrollHeight;
+}
+function setPhase(p) {
+  for (let i = 1; i <= 3; i++) {
+    const el = document.getElementById('phase' + i);
+    el.className = 'phase-step' + (i < p ? ' done' : i === p ? ' active' : '');
+  }
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function chunkArray(arr, size) {
+  const r = [];
+  for (let i = 0; i < arr.length; i += size) r.push(arr.slice(i, i + size));
+  return r;
+}
+function updateProgress(done, total, batch, totalBatch) {
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progText').textContent = `${done} / ${total}`;
+  document.getElementById('batchText').textContent = `${batch} / ${totalBatch}`;
+  document.getElementById('hdrTotal').textContent = done;
+  if (startTime && done > 0) {
+    const elapsed = (Date.now() - startTime) / 1000;
+    document.getElementById('rateText').textContent = (done / elapsed).toFixed(1) + ' 单/秒';
+    const rem = Math.round((total - done) / done * elapsed);
+    document.getElementById('etaText').textContent = rem > 0 ? rem + ' 秒' : '即将完成';
+  }
+}
+function setUIRunning(running) {
+  document.getElementById('btnRegister').disabled = running;
+  document.getElementById('btnQuery').disabled = running;
+  document.getElementById('btnStop').style.display = running ? 'inline-flex' : 'none';
+}
+function stopAll() { stopped = true; }
+
+// ── 注册 ─────────────────────────────────────────────────────────────────────
+async function startRegister() {
+  if (!validate()) return;
+  stopped = false; startTime = Date.now();
+  setUIRunning(true);
+  document.getElementById('progressCard').classList.add('show');
+  setPhase(1);
+  addLog(`开始注册 ${trackingNumbers.length} 个单号...`, 'info');
+
+  const chunks = chunkArray(trackingNumbers, 40);
+  const ver = document.getElementById('apiVersion').value;
+  const token = document.getElementById('apiToken').value.trim();
+  let done = 0, acc = 0, rej = 0;
+
+  for (let i = 0; i < chunks.length; i++) {
+    if (stopped) { addLog('已停止', 'err'); break; }
+    try {
+      const res = await fetch(proxyUrl('register', ver), {
+        method: 'POST',
+        headers: { '17token': token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(chunks[i].map(n => ({ number: n })))
+      });
+      const data = await res.json();
+      if (data.code === 0) {
+        const a = data.data?.accepted?.length || 0;
+        const r = data.data?.rejected?.length || 0;
+        acc += a; rej += r;
+        addLog(`批次 ${i+1}/${chunks.length}：接受 ${a}，拒绝 ${r}`, a > 0 ? 'ok' : 'err');
+      } else {
+        addLog(`批次 ${i+1} 错误: code=${data.code}`, 'err');
+      }
+    } catch (e) {
+      addLog(`批次 ${i+1} 失败: ${e.message}`, 'err');
+    }
+    done += chunks[i].length;
+    updateProgress(done, trackingNumbers.length, i+1, chunks.length);
+    if (i < chunks.length - 1) await sleep(360);
+  }
+
+  addLog(`注册完成！接受 ${acc}，拒绝 ${rej}`, 'ok');
+  setPhase(2); setUIRunning(false);
+}
+
+// ── 查询 ─────────────────────────────────────────────────────────────────────
+async function startQuery() {
+  if (!validate()) return;
+  stopped = false; startTime = Date.now(); results = [];
+  setUIRunning(true);
+  document.getElementById('progressCard').classList.add('show');
+  document.getElementById('statsRow').style.display = 'none';
+  document.getElementById('resultsSection').classList.remove('show');
+  document.getElementById('resultBody').innerHTML = '';
+  setPhase(2);
+  addLog(`开始查询 ${trackingNumbers.length} 个单号详情...`, 'info');
+
+  const chunks = chunkArray(trackingNumbers, 40);
+  const ver = document.getElementById('apiVersion').value;
+  const lang = document.getElementById('apiLang').value;
+  const token = document.getElementById('apiToken').value.trim();
+  let done = 0;
+
+  for (let i = 0; i < chunks.length; i++) {
+    if (stopped) { addLog('已停止', 'err'); break; }
+    try {
+      const res = await fetch(proxyUrl('gettrackinfo', ver), {
+        method: 'POST',
+        headers: { '17token': token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(chunks[i].map(n => ({ number: n, lang })))
+      });
+      const data = await res.json();
+      if (data.code === 0) {
+        const accepted = data.data?.accepted || [];
+        accepted.forEach(item => results.push(parseItem(item)));
+        addLog(`批次 ${i+1}/${chunks.length}：获取 ${accepted.length} 条`, 'ok');
+      } else {
+        addLog(`批次 ${i+1} 错误: code=${data.code}`, 'err');
+        chunks[i].forEach(n => results.push({ number: n, status: 'error', error: `code ${data.code}` }));
+      }
+    } catch (e) {
+      addLog(`批次 ${i+1} 失败: ${e.message}`, 'err');
+      chunks[i].forEach(n => results.push({ number: n, status: 'error', error: e.message }));
+    }
+    done += chunks[i].length;
+    updateProgress(done, trackingNumbers.length, i+1, chunks.length);
+    renderResults(); updateHeaderStats();
+    if (i < chunks.length - 1) await sleep(360);
+  }
+
+  setPhase(3);
+  addLog(`查询完成！共 ${results.length} 条结果`, 'ok');
+  setUIRunning(false); renderStats();
+  document.getElementById('btnExport').style.display = 'inline-flex';
+}
+
+function validate() {
+  if (!document.getElementById('apiToken').value.trim()) { alert('请填写 API 密钥'); return false; }
+  if (!trackingNumbers.length) { alert('请先上传单号文件'); return false; }
+  return true;
+}
+
+// ── 解析 ─────────────────────────────────────────────────────────────────────
+function parseItem(item) {
+  const provider = item.tracking?.providers?.[0];
+  const latestStatus = provider?.latest_status || {};
+  const latestEvent = provider?.latest_event || {};
+  const events = provider?.events || [];
+  return {
+    number: item.number,
+    carrier: item.carrier,
+    status: latestStatus.status || 'NotFound',
+    subStatus: latestStatus.sub_status || '',
+    latestTime: latestEvent.time ? fmt(latestEvent.time) : '',
+    latestDesc: latestEvent.description || '',
+    recipient: item.receiver?.name || item.consignee?.name || '',
+    zip: item.receiver?.zip || item.consignee?.zip || '',
+    events: events.map(e => ({ time: e.time ? fmt(e.time) : '', desc: e.description || '', location: e.location || '' }))
+  };
+}
+function fmt(t) {
+  try { return new Date(t).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); }
+  catch { return t; }
+}
+
+// ── 渲染 ─────────────────────────────────────────────────────────────────────
+const STATUS_LABELS = {
+  Delivered: '✔ 已签收', InTransit: '▶ 运输中', Exception: '⚠ 可能异常',
+  NotFound: '— 查询不到', OutForDelivery: '🚚 派送中', AvailableForPickup: '📦 待取',
+  Expired: '⏰ 超时', InfoReceived: '📋 收到信息', DeliveryFailure: '✗ 投递失败',
+};
+
+function renderResults() {
+  document.getElementById('resultBody').innerHTML = results.map((r, i) => {
+    if (r.status === 'error') return `<tr>
+      <td>${i+1}</td><td>${r.number}</td><td>—</td>
+      <td><span class="badge badge-NotFound">请求错误</span></td>
+      <td>—</td><td style="color:var(--red)">${r.error}</td><td>—</td><td>—</td><td>—</td></tr>`;
+    const evHtml = r.events.length
+      ? `<span class="events-toggle" onclick="toggleEvents(this)">查看 ${r.events.length} 条轨迹</span>
+         <div class="events-list">${r.events.map(e =>
+           `<div class="event-item"><span class="event-time">${e.time}</span>${e.desc}${e.location ? ' · '+e.location : ''}</div>`
+         ).join('')}</div>` : '—';
+    return `<tr>
+      <td>${i+1}</td>
+      <td style="font-weight:600;color:var(--text)">${r.number}</td>
+      <td style="color:var(--muted)">${r.carrier||'—'}</td>
+      <td><span class="badge badge-${r.status||'unknown'}">${STATUS_LABELS[r.status]||r.status}</span></td>
+      <td style="white-space:nowrap;font-size:11px">${r.latestTime}</td>
+      <td style="max-width:280px">${r.latestDesc}</td>
+      <td>${r.recipient||'—'}</td>
+      <td>${r.zip||'—'}</td>
+      <td>${evHtml}</td></tr>`;
+  }).join('');
+  document.getElementById('resultsSection').classList.add('show');
+  document.getElementById('statsRow').style.display = 'grid';
+}
+
+function toggleEvents(el) {
+  const list = el.nextElementSibling;
+  list.classList.toggle('open');
+  el.textContent = list.classList.contains('open') ? '收起轨迹' : `查看 ${list.children.length} 条轨迹`;
+}
+
+function renderStats() {
+  let d=0, t=0, ex=0;
+  results.forEach(r => {
+    if (r.status==='Delivered') d++;
+    else if (r.status==='InTransit') t++;
+    else if (r.status==='Exception'||r.status==='DeliveryFailure') ex++;
+  });
+  document.getElementById('sTotal').textContent = results.length;
+  document.getElementById('sDelivered').textContent = d;
+  document.getElementById('sInTransit').textContent = t;
+  document.getElementById('sException').textContent = ex;
+  document.getElementById('sOther').textContent = results.length - d - t - ex;
+}
+
+function updateHeaderStats() {
+  let ok=0, err=0;
+  results.forEach(r => r.status==='error' ? err++ : ok++);
+  document.getElementById('hdrOk').textContent = ok;
+  document.getElementById('hdrErr').textContent = err;
+}
+
+// ── 导出 ─────────────────────────────────────────────────────────────────────
+function exportExcel() {
+  if (!results.length) return;
+  const rows = [['序号','单号','运输商代码','物流状态','子状态','最新事件时间','最新事件描述','收件人','邮编','全部轨迹']];
+  results.forEach((r, i) => {
+    const evStr = r.events?.map(e => `[${e.time}] ${e.desc}${e.location?' @ '+e.location:''}`).join(' | ') || '';
+    rows.push([i+1, r.number||'', r.carrier||'', STATUS_LABELS[r.status]||r.status||'',
+      r.subStatus||'', r.latestTime||'', r.latestDesc||'', r.recipient||'', r.zip||'', evStr]);
+  });
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:5},{wch:22},{wch:10},{wch:14},{wch:20},{wch:20},{wch:36},{wch:14},{wch:12},{wch:80}];
+  XLSX.utils.book_append_sheet(wb, ws, '物流查询结果');
+  XLSX.writeFile(wb, `17track_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+</script>
+</body>
+</html>
